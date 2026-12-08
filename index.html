@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1526">
-  <title>Navega360 Studio V4 · Publicación directa en la nube</title>
+  <title>Navega360 Studio V4.7 · Visor rápido y transiciones suaves</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.css">
   <link rel="stylesheet" href="./style.css">
@@ -24,6 +24,7 @@
       <aside class="panel panel-left">
         <div class="section-title"><div><small>ORGANIZA TU TOUR</small><h2>Escenas <span id="sceneCount" class="count">0</span></h2></div></div>
         <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Agregar fotografías"><span class="drop-icon">＋</span><strong>Subir fotografías</strong><small>Arrastra archivos aquí o haz clic</small><small class="muted">JPG, PNG, WEBP · varias a la vez</small></div>
+        <p class="scene-sort-tip">⠿ Arrastra las fotos para ordenarlas. Para cambiar solo la imagen y conservar sus hotspots, pulsa <b>↻ Cambiar foto</b> debajo de cada miniatura.</p>
         <div class="scene-list" id="sceneList"></div>
         <div class="sidebar-help"><span class="help-icon">ⓘ</span><p>La primera y última imagen pueden ser <b>normales</b>; las intermedias, <b>360°</b>. Puedes cambiar el tipo de cada escena.</p></div>
         <div class="music-card">
@@ -34,7 +35,7 @@
         </div>
       </aside>
       <main class="main-area">
-        <div class="viewer-toolbar"><div class="scene-breadcrumb"><span class="dot"></span><span id="currentLabel">Sin escena seleccionada</span><span id="currentTypeBadge" class="type-badge"></span></div><div class="viewer-tools"><button class="tool-btn" id="btnNewNav" title="Agregar un punto que lleve a otra escena">⊕ <span>Escena</span></button><button class="tool-btn" id="btnNewWeb" title="Agregar un punto que abra una página web externa (Facebook, Google Maps, etc.)">↗ <span>Sitio web</span></button><button class="tool-btn" id="btnNewInfo" title="Agregar un punto de información">ⓘ <span>Información</span></button><button class="tool-btn" id="btnMoveSpot" title="Cambiar la posición de un punto seleccionado">⌖ <span>Mover punto</span></button></div></div>
+        <div class="viewer-toolbar"><div class="scene-breadcrumb"><span class="dot"></span><span id="currentLabel">Sin escena seleccionada</span><span id="currentTypeBadge" class="type-badge"></span></div><div class="viewer-tools"><button class="tool-btn tool-btn-replace" type="button" id="btnReplaceToolbar" title="Reemplazar esta fotografía conservando todos sus hotspots">↻ <span>Reemplazar foto</span></button><button class="tool-btn" id="btnNewNav" title="Agregar un punto que lleve a otra escena">⊕ <span>Escena</span></button><button class="tool-btn" id="btnNewWeb" title="Agregar un punto que abra una página web externa (Facebook, Google Maps, etc.)">↗ <span>Sitio web</span></button><button class="tool-btn" id="btnNewInfo" title="Agregar un punto de información">ⓘ <span>Información</span></button><button class="tool-btn" id="btnMoveSpot" title="Cambiar la posición de un punto seleccionado">⌖ <span>Mover punto</span></button></div></div>
         <section class="stage-wrap"><div id="stage" class="stage"><div id="emptyState" class="empty-state"><div class="empty-globe">◉</div><h1>Tu recorrido comienza aquí</h1><p>Sube tus imágenes y conecta cada espacio mediante puntos interactivos.</p><button class="btn primary" id="btnEmptyUpload">＋ Agregar imágenes</button></div></div><div id="stageHint" class="stage-hint hidden"></div><div class="stage-caption" id="stageCaption">NAVEGA360 · EDITOR DE RECORRIDOS</div></section>
         <div class="bottom-bar"><div class="bottom-nav"><button class="btn ghost" id="prevScene">← Anterior</button><span id="positionLabel">0 / 0</span><button class="btn ghost" id="nextScene">Siguiente →</button></div><div class="bottom-tip">Crea puntos de <b>Escena</b>, <b>Sitio web</b> o <b>Información</b> y colócalos sobre la fotografía.</div><button class="btn ghost" id="btnSaveView" title="Guardar hacia dónde apunta inicialmente una panorámica">◉ Guardar orientación</button></div>
       </main>
@@ -45,6 +46,8 @@
           <div class="field"><label for="sceneTitle">Nombre de la escena</label><input id="sceneTitle" placeholder="Ej. Entrada principal" maxlength="90"></div>
           <div class="field"><label for="sceneType">Tipo de fotografía</label><select id="sceneType"><option value="flat">Fotografía normal</option><option value="360">Panorama 360°</option></select></div>
           <div class="field"><label>Archivo cargado</label><div id="sceneFilename" class="filename"></div></div>
+          <div class="photo-actions"><button type="button" class="btn light" id="btnReplaceScene" title="Conserva los hotspots y enlaces de esta escena">↻ Reemplazar foto</button><button type="button" class="btn danger" id="btnDeleteScene">✕ Eliminar</button></div>
+          <p class="replace-hint"><b>↻ Reemplazar foto:</b> cambia solo la imagen, sin borrar ni desplazar los hotspots, enlaces o íconos. <b>✕ Eliminar:</b> borra toda la escena.</p>
           <div class="property-divider"></div>
           <div class="prop-title"><strong>Puntos interactivos</strong><span class="count" id="spotCount">0</span></div>
           <div id="spotList" class="spot-list"></div>
@@ -60,7 +63,7 @@
             <div class="coords" id="spotCoords"></div>
             <button class="btn light block" id="btnReposition">⌖ Reubicar en la imagen</button>
           </div>
-          <div class="property-divider"></div><button class="btn danger block" id="btnDeleteScene">Eliminar esta escena</button>
+          
         </div>
         <div class="right-footer"><b>Guardado local automático</b><p id="saveStatus">Preparando tu espacio de trabajo…</p><button class="link-button" id="btnHelp">¿Cómo se publica el recorrido?</button></div>
       </aside>
@@ -86,10 +89,12 @@
 
     <div id="cloudModal" class="modal-backdrop hidden" aria-hidden="true"><div class="modal cloud-modal">
     <button class="modal-close" id="cloudClose" title="Cerrar">✕</button>
-    <span class="eyebrow">PUBLICACIÓN EN LA NUBE · V4.2</span><h2>Compartir recorrido sin exportar archivos</h2>
+    <span class="eyebrow">PUBLICACIÓN EN LA NUBE · V4.7</span><h2>Compartir recorrido sin exportar archivos</h2>
     <p>Las fotos, los íconos y la música se suben a <strong>Vercel Blob</strong>. GitHub solo guarda el código del editor. Los visitantes recibirán un enlace para <strong>ver, no editar</strong>.</p>
     <div class="field"><label for="cloudPassword">Contraseña privada del editor (configurada en Vercel)</label><input id="cloudPassword" type="password" autocomplete="off" placeholder="Contraseña de publicación"></div>
     <div class="field"><label for="cloudCode">Identificador del recorrido (se crea automáticamente)</label><input id="cloudCode" type="text" readonly></div>
+    <div class="field"><label for="cloudQuality">Calidad de las fotografías publicadas</label><select id="cloudQuality"><option value="fast" selected>Rápida · 4096 px · menos datos</option><option value="balanced">Equilibrada · 6144 px · recomendada</option><option value="detail">Alta calidad · 8192 px · más datos</option></select><small class="field-help">Al publicar, se generan WebP, una vista previa ligera y una miniatura por escena. Tus fotografías originales se conservan en el editor. El cambio de calidad puede volver a subir las imágenes.</small></div>
+    <div class="field"><label for="cloudFade">Desvanecimiento entre escenas</label><select id="cloudFade"><option value="350">Rápido · 0.35 segundos</option><option value="650" selected>Suave · 0.65 segundos</option><option value="1000">Cinematográfico · 1 segundo</option></select></div>
     <div id="cloudStatus" class="cloud-status" role="status" aria-live="polite">No has publicado este recorrido.</div>
     <div class="cloud-actions"><button id="cloudCheckStorage" class="btn compact" type="button">🔎 Comprobar conexión con Blob</button></div>
     <button id="cloudPublish" class="btn primary block">☁ Guardar y actualizar recorrido en línea</button>
@@ -99,12 +104,14 @@
   <div id="cloudLoadModal" class="modal-backdrop hidden"><div class="modal cloud-modal"><button class="modal-close" id="cloudLoadClose">✕</button><span class="eyebrow">RECUPERAR DESDE LA NUBE</span><h2>Abrir un recorrido publicado para editarlo</h2><p>Pega el enlace de visualización o el identificador del recorrido. Se restaurarán las escenas y hotspots en este navegador.</p><div class="field"><label for="cloudLoadInput">Enlace público o identificador</label><input id="cloudLoadInput" placeholder="https://mi-sitio.vercel.app/ver/..." autocomplete="off"></div><div id="cloudLoadStatus" role="status"></div><button class="btn primary block" id="cloudLoadAction">Cargar recorrido publicado</button></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden>
+  <input type="file" id="replaceImageInput" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden>
   <input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden>
   <input type="file" id="spotIconInput" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
   <input type="file" id="projectInput" accept=".zip,application/zip" hidden>
   <script src="./vendor/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.js"></script>
   <script src="./app.js" defer></script>
+  <script src="./media-optimizer.js" defer></script>
   <script src="./cloud.js" defer></script>
 </body>
 </html>

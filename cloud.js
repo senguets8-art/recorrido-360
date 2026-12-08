@@ -14,9 +14,9 @@ function code(){
 function visitUrl(id){return location.origin+'/publicador/index.html?tour='+encodeURIComponent(id);}
 function status(message){$('cloudStatus').textContent=message;}
 function safeShow(target,show){$(target).classList.toggle('hidden',!show);}
-function openPublish(){const id=code();$('cloudCode').value=id;safeShow('cloudModal',true);$('cloudModal').setAttribute('aria-hidden','false');safeShow('cloudResult',false);$('cloudLink').value='';$('cloudVisit').removeAttribute('href');status('Pulsa «Guardar y actualizar» para subir o actualizar el recorrido. El enlace para visitantes solo aparecerá cuando Vercel confirme la publicación.');}
+function openPublish(){const data=hooks.getData();$('cloudQuality').value=data.publishSettings?.quality||'fast';$('cloudFade').value=String(data.publishSettings?.fadeMs||650);const id=code();$('cloudCode').value=id;safeShow('cloudModal',true);$('cloudModal').setAttribute('aria-hidden','false');safeShow('cloudResult',false);$('cloudLink').value='';$('cloudVisit').removeAttribute('href');status('Pulsa «Guardar y actualizar» para subir o actualizar el recorrido. El enlace para visitantes solo aparecerá cuando Vercel confirme la publicación.');}
 function closePublish(){if(busy)return;safeShow('cloudModal',false);$('cloudModal').setAttribute('aria-hidden','true');$('cloudPassword').value='';}
-async function api(endpoint,body,password){const response=await fetch('/api/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-navega-password':password},body:JSON.stringify(body)});const json=await response.json().catch(()=>({error:'Respuesta inesperada del servidor.'}));if(!response.ok){let extra='';if(json.details?.message)extra=' Detalle: '+json.details.message;if(json.step)extra=' ['+json.step+']'+extra;throw new Error((json.error||'No se pudo conectar con Vercel.')+extra);}return json;}
+async function api(endpoint,body,password){const response=await fetch('/api/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-navega-password':password},body:JSON.stringify(body)});const json=await response.json().catch(()=>({error:'Respuesta inesperada del servidor.'}));if(!response.ok){let extra='';if(json.details?.message)extra=' Detalle: '+json.details.message;else if(json.details?.directo&&json.details?.alternativo){const f=x=>[(x.name||'Error'),(x.code||''),(x.status?'HTTP '+x.status:''),(x.message||'')].filter(Boolean).join(' · ');extra='\nGuardado directo: '+f(json.details.directo)+'\nGuardado alternativo: '+f(json.details.alternativo);}if(json.step)extra=' ['+json.step+']'+extra;throw new Error((json.error||'No se pudo conectar con Vercel.')+extra);}return json;}
 function extFor(blob,name){
  const mime=blob?.type||'';const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif','audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/aac':'aac'};
  if(types[mime])return types[mime];
@@ -43,6 +43,41 @@ async function uploadMedia(id,tourId,password,progress){
  await hooks.markRemoteAsset(id,result.url);
  return result.url;
 }
+// Subir variantes sin cambiar los originales de IndexedDB ni la referencia al archivo editable.
+async function uploadVariant(blob,label,tourId,password,progress){
+ const ext='webp',mime='image/webp';
+ const pathname=`tours/${tourId}/media/${slug(label)}-${crypto.randomUUID().slice(0,12)}.${ext}`;
+ const token=await api('media-token',{pathname,mime,size:blob.size},password);
+ progress(`Subiendo ${label}: ${(blob.size/1048576).toFixed(2)} MiB…`);
+ const sent=await fetch(token.presignedUrl,{method:'PUT',headers:{'Content-Type':mime},body:blob});
+ if(!sent.ok)throw new Error(`Vercel Blob rechazó ${label} (HTTP ${sent.status}).`);
+ for(let tries=0;tries<5;tries++){
+  try{const result=await api('media-url',{pathname},password);return result.url;}
+  catch(e){if(tries===4)throw e;await new Promise(resolve=>setTimeout(resolve,400*(tries+1)));}
+ }
+}
+// Mantener la misma escena e identificador; las variantes dependen del assetId y del ajuste de calidad.
+async function publishScene(scene,tourId,password,quality,progress){
+ const record=hooks.getMedia(scene.assetId);
+ if(!record)throw new Error(`No está disponible la fotografía «${scene.title}».`);
+ if(scene.delivery?.assetId===scene.assetId&&scene.delivery?.quality===quality&&scene.delivery.main){
+  return {main:scene.delivery.main,preview:scene.delivery.preview||null,thumb:scene.delivery.thumb||null};
+ }
+ if(!record.blob){
+  // Proyectos restaurados desde la nube: evitar descargar y recompresionar un blob lejano.
+  // Las escenas publicadas en versiones anteriores todavía funcionarán, pero sus imágenes no tendrán variantes.
+  const result={main:record.remoteURL||record.url,preview:null,thumb:null};
+  scene.delivery={assetId:scene.assetId,quality, ...result};return result;
+ }
+ progress(`Optimización WebP: ${scene.title}…`);
+ const variants=await window.NavegaOptimizer.createVariants(record.blob,scene.type,quality);
+ const main=await uploadVariant(variants.main,`${scene.id}-principal`,tourId,password,progress);
+ const preview=await uploadVariant(variants.preview,`${scene.id}-vista-rapida`,tourId,password,progress);
+ const thumb=await uploadVariant(variants.thumb,`${scene.id}-miniatura`,tourId,password,progress);
+ const result={main,preview,thumb};
+ scene.delivery={assetId:scene.assetId,quality,...result};
+ return result;
+}
 async function checkStorage(){
  if(busy)return;
  const password=$('cloudPassword').value;
@@ -63,20 +98,27 @@ async function publish(){
  if(!password){status('Escribe la contraseña configurada en Vercel.');return;}
  const id=code(),btn=$('cloudPublish');busy=true;btn.disabled=true;
  try{
-  const allIds=new Set();
-  data.scenes.forEach(s=>{allIds.add(s.assetId);(s.hotspots||[]).forEach(h=>{if(h.iconAssetId)allIds.add(h.iconAssetId);});});
-  if(data.music?.assetId)allIds.add(data.music.assetId);
-  const urls=new Map(),ids=[...allIds];
-  for(let i=0;i<ids.length;i++){
-   status(`Archivo ${i+1} de ${ids.length}.\nPreparando…`);
-   urls.set(ids[i],await uploadMedia(ids[i],id,password,m=>status(`Archivo ${i+1} de ${ids.length}.\n${m}`)));
+  const quality=$('cloudQuality').value;
+  const fadeMs=Math.min(1200,Math.max(200,Number($('cloudFade').value)||650));
+  data.publishSettings={quality,fadeMs};
+  const sceneUrls=new Map();
+  for(let i=0;i<data.scenes.length;i++){
+   const scene=data.scenes[i];
+   const urls=await publishScene(scene,id,password,quality,m=>status(`Escena ${i+1} de ${data.scenes.length}\n${m}`));
+   sceneUrls.set(scene.id,urls);
   }
-  status('Guardando escenas, hotspots y enlaces…');
-  const manifest={title:data.title,scenes:data.scenes.map(s=>({id:s.id,title:s.title,type:s.type,path:urls.get(s.assetId),initialYaw:s.initialYaw||0,initialPitch:s.initialPitch||0,hotspots:(s.hotspots||[]).map(h=>({id:h.id,kind:h.kind,label:h.label,body:h.body,target:h.target,url:h.url,newTab:h.newTab,iconSize:h.iconSize,iconPath:h.iconAssetId?urls.get(h.iconAssetId):null,x:h.x,y:h.y,pitch:h.pitch,yaw:h.yaw}))})),music:data.music?{path:urls.get(data.music.assetId),name:data.music.name}:null};
-  try{await api('publish',{id,tour:manifest},password);}catch(error){throw new Error('No se pudieron guardar las escenas del recorrido: '+error.message);}
+  // Los íconos y audio se siguen guardando normalmente; no se pierden hotspots.
+  const extras=new Set();
+  data.scenes.forEach(s=>(s.hotspots||[]).forEach(h=>{if(h.iconAssetId)extras.add(h.iconAssetId);}));
+  if(data.music?.assetId)extras.add(data.music.assetId);
+  const urls=new Map();
+  for(const assetId of extras)urls.set(assetId,await uploadMedia(assetId,id,password,m=>status(m)));
+  status('Guardando escenas optimizadas, hotspots y enlaces…');
+  const manifest={title:data.title,fadeMs,quality,scenes:data.scenes.map(s=>({id:s.id,title:s.title,type:s.type,path:sceneUrls.get(s.id).main,previewPath:sceneUrls.get(s.id).preview,thumbPath:sceneUrls.get(s.id).thumb,initialYaw:s.initialYaw||0,initialPitch:s.initialPitch||0,hotspots:(s.hotspots||[]).map(h=>({id:h.id,kind:h.kind,label:h.label,body:h.body,target:h.target,url:h.url,newTab:h.newTab,iconSize:h.iconSize,iconPath:h.iconAssetId?urls.get(h.iconAssetId):null,x:h.x,y:h.y,pitch:h.pitch,yaw:h.y}))})),music:data.music?{path:urls.get(data.music.assetId),name:data.music.name}:null};
+  let published;try{published=await api('publish',{id,tour:manifest},password);}catch(error){throw new Error('No se pudieron guardar las escenas del recorrido: '+error.message);}
   hooks.setCloudId(id);await hooks.saveNow();
   const link=visitUrl(id);$('cloudLink').value=link;$('cloudVisit').href=link;safeShow('cloudResult',true);
-  status('✓ Recorrido publicado.\nComparte el enlace de visualización. Las personas que lo abran no podrán modificar las escenas desde ese visor.');
+  status('✓ Recorrido publicado'+(published?.saveMethod==='firmado'?' mediante enlace firmado':'')+'.\nComparte el enlace de visualización. Las personas que lo abran no podrán modificar las escenas desde ese visor.');
   hooks.notify('¡Recorrido publicado! Copia el enlace para compartirlo.');
  }catch(error){console.error(error);status('No se pudo publicar:\n'+error.message);}
  finally{busy=false;btn.disabled=false;}

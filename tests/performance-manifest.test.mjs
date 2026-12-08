@@ -1,0 +1,12 @@
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+const cloud=readFileSync(new URL('../cloud.js',import.meta.url),'utf8');
+const viewer=readFileSync(new URL('../publicador/viewer.js',import.meta.url),'utf8');
+const api=readFileSync(new URL('../api/publish.js',import.meta.url),'utf8');
+assert(cloud.includes('previewPath:sceneUrls.get(s.id).preview'));
+assert(cloud.includes('thumbPath:sceneUrls.get(s.id).thumb'));
+assert(viewer.includes('scene-layer'));
+assert(viewer.includes('preloadNearby'));
+assert(viewer.includes('if(s.previewPath)settings.preview'));
+assert(api.includes('previewPath:isUrl(s.previewPath)'));
+console.log('OK: manifiesto WebP y visor con precarga, miniaturas y desvanecimiento');

@@ -1,6 +1,7 @@
 import {list, put, del, issueSignedToken, presignUrl} from '@vercel/blob';
 import {randomUUID} from 'node:crypto';
 import {json,method,requireEditor,parseBody} from '../lib/shared.js';
+import {saveJsonManifest, ManifestStorageError} from '../lib/manifest-storage.js';
 
 // Diagnóstico autenticado: verifica lectura, escritura y creación de URLs firmadas.
 // Elimina el archivo pequeño de prueba y jamás expone credenciales al navegador.
@@ -14,7 +15,7 @@ function safeError(e){
 }
 export default async function handler(req,res){
   if(!method(req,res,'POST')||!requireEditor(req,res))return;
-  let step='lectura',createdUrl=null;
+  let step='lectura',createdUrl=null,manifestName=null,manifestMethod=null;
   try{
     await list({limit:1});
     step='escritura';
@@ -26,12 +27,19 @@ export default async function handler(req,res){
     const token=await issueSignedToken({pathname:target,operations:['put'],validUntil:until,allowedContentTypes:['image/png'],maximumSizeInBytes:1024});
     const {presignedUrl}=await presignUrl(token,{pathname:target,operation:'put',validUntil:until,access:'public',contentType:'image/png'});
     if(!presignedUrl) throw new Error('La función de firma no devolvió URL.');
+    step='guardado del recorrido (JSON)';
+    manifestName=`diagnostico-navega360/${randomUUID()}.json`;
+    const result=await saveJsonManifest(manifestName,{tipo:'prueba',fecha:new Date().toISOString()});
+    manifestMethod=result.method;
     step='limpieza';
+    try{await del(manifestName);manifestName=null;}catch(cleanup){console.warn('[Navega360 limpieza JSON]',cleanup);}
     await del(createdUrl);createdUrl=null;
-    return json(res,200,{ok:true,message:'Conexión, escritura y URLs de subida: correctas. Prueba a publicar el recorrido.'});
+    const nota=manifestMethod==='firmado'?'La escritura directa del JSON falló, pero se pudo guardar por URL firmada.':'';
+    return json(res,200,{ok:true,message:'Conexión, subida de fotos y guardado JSON: correctos. '+nota,manifestMethod});
   }catch(e){
     console.error('[Navega360 diagnóstico Blob - '+step+']',e);
     if(createdUrl){try{await del(createdUrl);}catch(cleanup){console.error('[Navega360 limpieza Blob]',cleanup);}}
-    return json(res,503,{ok:false,step,details:safeError(e),error:'Falló la comprobación de Blob en: '+step+'. Comprueba la conexión Storage del proyecto y revisa Logs en Vercel.'});
+    if(manifestName){try{await del(manifestName);}catch{}}
+    return json(res,503,{ok:false,step,details:e instanceof ManifestStorageError?e.details:safeError(e),error:'Falló la comprobación de Blob en: '+step+'. Comprueba la conexión Storage del proyecto y revisa Logs en Vercel.'});
   }
 }

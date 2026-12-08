@@ -11,3 +11,33 @@
 
 /* V4 · Cloud publishing */
 .cloud-modal{max-height:90vh;overflow-y:auto}.cloud-status{padding:14px 16px;border-radius:12px;background:#132b42;color:#cce1ff;font-size:14px;white-space:pre-wrap;margin:12px 0}.cloud-actions{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px}.cloud-actions a{display:inline-flex;align-items:center;text-decoration:none}.cloud-modal input[readonly]{font-size:13px}.top-actions{gap:7px;flex-wrap:wrap}
+
+/* Navega360 V4.4: gestión intuitiva de fotografías */
+.scene-sort-tip{margin:-7px 3px 11px;font-size:11px;line-height:1.5;color:#68829d}
+.scene-card{transition:background .12s,border-color .12s,box-shadow .12s;cursor:pointer;user-select:none}
+.scene-card.scene-dragging{opacity:.4;border-style:dashed}
+.scene-card.scene-drop-before{box-shadow:inset 0 4px 0 #10a7a8,0 0 0 2px #10a7a83d}
+.scene-card.scene-drop-after{box-shadow:inset 0 -4px 0 #10a7a8,0 0 0 2px #10a7a83d}
+.scene-drag-handle{flex:none;border:0;background:#eef4fc;border-radius:7px;color:#416a96;width:24px;height:40px;padding:0;display:grid;place-items:center;font-size:20px;cursor:grab;touch-action:none}
+.scene-drag-handle:active{cursor:grabbing;background:#daebfa}
+.scene-drag-handle:focus-visible{outline:2px solid #1269c4;outline-offset:1px}
+.replace-hint{font-size:11px;color:#8394a6;line-height:1.45;margin:6px 0 10px}
+#btnReplaceScene{margin-top:-3px}
+@media(max-width:850px){.scene-card.scene-drop-before{box-shadow:inset 4px 0 0 #10a7a8,0 0 0 2px #10a7a83d}.scene-card.scene-drop-after{box-shadow:inset -4px 0 0 #10a7a8,0 0 0 2px #10a7a83d}}
+
+.photo-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:6px}.photo-actions .btn{padding:9px 7px;font-size:11px;min-width:0}.photo-actions .btn:hover{transform:none}
+
+/* V4.5 · Cambiar foto sin perder hotspots: accesible desde cada tarjeta y la barra de escena */
+.scene-replace-quick{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:5px 9px;border-radius:7px;border:1px solid #a7d2f4;background:#e7f4ff;color:#1764a5;font-size:10px;font-weight:800;white-space:nowrap;cursor:pointer}
+.scene-replace-quick:hover,.scene-replace-quick:focus-visible{background:#cce9ff;outline:2px solid #70bbef;outline-offset:1px}
+.tool-btn-replace{background:#1265ae;border-color:#57a9f1;color:#fff}
+.tool-btn-replace:hover{background:#1979cf}
+.replace-hint{color:#426481;background:#ecf7ff;border-left:3px solid #278ac9;padding:9px;border-radius:5px}
+.replace-hint b{color:#165b91}
+@media(max-width:1170px){.tool-btn-replace{padding:8px 7px}.viewer-tools{gap:4px}}
+@media(max-width:850px){.scene-card{min-width:225px}.scene-info .scene-replace-quick{font-size:9px}}
+
+/* V4.6: editor Vista previa scene fade-in (public visitor has a full crossfade). */
+.preview-stage.navega-enter{animation:navegaSceneAppear .65s ease-in-out both}
+@keyframes navegaSceneAppear{from{opacity:.18}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.preview-stage.navega-enter{animation:none}}
