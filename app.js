@@ -280,66 +280,85 @@ async function optimizeSceneImage(original,options){
 }
 async function exportSite(){
  if(!data.scenes.length){notify('Agrega al menos una escena antes de exportar.');return;}
- if(!window.JSZip){notify('No está disponible el exportador ZIP.');return;}
- const options={optimize:$('exportOptimize').checked,width:Number($('exportMaxWidth').value),quality:Number($('exportQuality').value)};
- const btn=$('btnConfirmExport'),original=btn.textContent;btn.disabled=true;
- const resultNode=$('exportResult');resultNode.classList.remove('hidden');resultNode.textContent='Preparando archivos…';
+ if(!window.JSZip||!window.NavegaOptimizer){notify('No está disponible el generador de paquetes.');return;}
+ const setting=$('exportMaxWidth').value;
+ const mode=setting==='8192'?'detail':setting==='6144'?'balanced':'fast';
+ const fadeMs=Math.min(1200,Math.max(200,Number($('exportFade').value)||650));
+ const button=$('btnConfirmExport'),original=button.textContent;
+ button.disabled=true;
+ const result=$('exportResult');result.classList.remove('hidden');result.textContent='Preparando recorrido...';
  try{
-  const zip=new JSZip(),manifest={version:3,title:data.title||'Recorrido virtual',scenes:[],music:null,createdAt:new Date().toISOString()};
-  let originalSize=0,publishedSize=0,optimizedCount=0;
-  const report=[];
-  function appendFile(path,blob){
-   if(blob.size>WEB_FILE_LIMIT)throw new Error(`Archivo demasiado grande para subir desde GitHub web: ${path} (${asMiB(blob.size)}). Cambia o comprime este archivo.`);
-   zip.file(path,blob);publishedSize+=blob.size;report.push({path,size:blob.size});
+  const zip=new JSZip();
+  const manifest={version:4,title:data.title||'Recorrido virtual',fadeMs,quality:mode,scenes:[],music:null,createdAt:new Date().toISOString()};
+  const fileReport=[],iconNames=new Map();
+  let rawSize=0,totalPublished=0;
+  const maxFile=22*1024*1024; // margen bajo 25 MiB por archivo en Cloudflare Pages
+  function include(path,blob){
+   if(!blob||!blob.size)throw new Error('Archivo vacío: '+path);
+   if(blob.size>maxFile)throw new Error(`El archivo «${path}» pesa ${asMiB(blob.size)} y supera el límite de seguridad (22 MiB). Prueba la calidad Rápida o comprime el audio.`);
+   zip.file(path,blob);
+   fileReport.push({path,size:blob.size});totalPublished+=blob.size;
   }
   for(let i=0;i<data.scenes.length;i++){
-   const s=data.scenes[i],file=asset(s.assetId);if(!file)throw new Error(`Falta la fotografía de ${s.title}.`);
-   btn.textContent=`Optimizando foto ${i+1} de ${data.scenes.length}…`;
-   originalSize+=file.blob.size;
-   let chosen;
-   try{chosen=await optimizeSceneImage(file.blob,options);}catch(err){throw new Error(`Escena «${s.title}»: ${err.message}`);}
-   let ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
-   if(chosen.changed)ext='jpg';
-   const safeExt=['jpg','jpeg','png','webp','avif'].includes(ext)?ext:'jpg';
-   const path=`assets/escena-${String(i+1).padStart(2,'0')}-${slug(s.title)}.${safeExt}`;
-   appendFile(path,chosen.blob);
-   if(chosen.changed)optimizedCount++;
+   const scene=data.scenes[i],record=asset(scene.assetId);
+   if(!record?.blob)throw new Error(`No se encuentra localmente la foto «${scene.title}». Si solo estaba en Vercel Blob, recupera el original o espera a que Vercel restablezca ese almacén. No borres esta escena.`);
+   rawSize+=record.blob.size;
+   button.textContent=`Preparando imagen ${i+1} de ${data.scenes.length}…`;
+   result.textContent=`Optimizando ${scene.title} (${i+1}/${data.scenes.length})…`;
+   let variants=await window.NavegaOptimizer.createVariants(record.blob,scene.type,mode);
+   if(variants.main.size>maxFile && mode!=='fast')variants=await window.NavegaOptimizer.createVariants(record.blob,scene.type,'fast');
+   const safe=`escena-${String(i+1).padStart(3,'0')}-${slug(scene.title)}-${scene.id.replace(/[^a-z0-9-]/gi,'').slice(0,14)}`;
+   const mainPath=`assets/${safe}.webp`,previewPath=`assets/${safe}-vista.webp`,thumbPath=`assets/${safe}-mini.webp`;
+   include(mainPath,variants.main);include(previewPath,variants.preview);include(thumbPath,variants.thumb);
    const hotspots=[];
-   for(let j=0;j<(s.hotspots||[]).length;j++){
-    const h=s.hotspots[j],out={...h};delete out.iconAssetId;
-    if(h.iconAssetId){
-     const icon=asset(h.iconAssetId);
-     if(!icon)throw new Error(`Falta la imagen personalizada de «${h.label||'un punto'}».`);
-     const ext=icon.name.split('.').pop().toLowerCase();
-     if(!['jpg','jpeg','png','webp','gif','avif'].includes(ext))throw new Error('Formato de ícono no admitido.');
-     const iconPath=`assets/hotspot-${String(i+1).padStart(2,'0')}-${String(j+1).padStart(2,'0')}.${ext}`;
-     appendFile(iconPath,icon.blob);out.iconPath=iconPath;
+   for(let j=0;j<(scene.hotspots||[]).length;j++){
+    const hs=scene.hotspots[j],entry={id:hs.id,kind:hs.kind,label:hs.label||'',body:hs.body||'',target:hs.target||'',url:hs.url||'',newTab:hs.newTab!==false,iconSize:hs.iconSize||46,x:hs.x,y:hs.y,pitch:hs.pitch,yaw:hs.yaw};
+    if(hs.iconAssetId){
+     let iconPath=iconNames.get(hs.iconAssetId);
+     if(!iconPath){
+      const icon=asset(hs.iconAssetId);
+      if(!icon?.blob)throw new Error(`El ícono «${hs.label||'hotspot'}» no está disponible localmente.`);
+      const ext=(icon.name.split('.').pop()||'png').toLowerCase();
+      if(!['png','jpg','jpeg','webp','gif','avif'].includes(ext))throw new Error('Formato de ícono no admitido: '+icon.name);
+      iconPath=`assets/icono-${iconNames.size+1}.${ext}`;
+      include(iconPath,icon.blob);iconNames.set(hs.iconAssetId,iconPath);
+     }
+     entry.iconPath=iconPath;
     }
-    hotspots.push(out);
+    hotspots.push(entry);
    }
-   manifest.scenes.push({id:s.id,title:s.title,type:s.type,path,initialYaw:s.initialYaw||0,initialPitch:s.initialPitch||0,hotspots});
+   manifest.scenes.push({id:scene.id,title:scene.title,type:scene.type,path:mainPath,previewPath,thumbPath,initialYaw:scene.initialYaw||0,initialPitch:scene.initialPitch||0,hotspots});
   }
-  if(data.music){const file=asset(data.music.assetId);if(file){const ext=(file.name.split('.').pop()||'mp3').toLowerCase().replace(/[^a-z0-9]/g,'');const path=`assets/musica.${['mp3','m4a','ogg','wav','aac'].includes(ext)?ext:'mp3'}`;appendFile(path,file.blob);manifest.music={path,name:file.name};}}
-  for(const name of ['index.html','viewer.css','viewer.js']){const response=await fetch('./publicador/'+name);if(!response.ok)throw new Error('No se pudo cargar la plantilla '+name);{let template=await response.text();if(name==='index.html')template=template.replaceAll('/publicador/viewer.css','./viewer.css').replaceAll('/publicador/viewer.js','./viewer.js');zip.file(name,template);}}
-  zip.file('tour.json',JSON.stringify(manifest,null,2));zip.file('vercel.json',JSON.stringify({version:2,cleanUrls:true},null,2));
-  const info='NAVEGA360 · PUBLICACIÓN PARA GITHUB Y VERCEL\n\n'+
-  '1. Descomprime este ZIP. NO subas el archivo ZIP completo a GitHub.\n'+
-  '2. Sube index.html, viewer.js, viewer.css, tour.json, vercel.json y la carpeta assets/ (con sus archivos) al repositorio.\n'+
-  '3. GitHub en navegador solo permite 25 MiB POR ARCHIVO; este exportador usa margen de 22 MiB.\n'+
-  '4. Si algún archivo no se puede reducir (por ejemplo música), reemplázalo con una versión más ligera y exporta de nuevo.\n'+
-  '5. En Vercel importa el repositorio con Framework Other y sin comando Build.\n'+
-  '6. Para seguir editando importa ESTE ZIP desde Navega360 Studio; conserva otra copia como respaldo.\n\n'+
-  'Archivos y tamaños (MiB):\n'+report.map(r=>`${asMiB(r.size).padStart(12)}   ${r.path}`).join('\n')+'\n\n'+
-  'Este ZIP contiene imágenes listas para publicación, que podrían haber perdido calidad respecto a tus originales.\n'+
-  'Los enlaces de hotspots y su ubicación se conservan. La música se intenta reproducir al abrir el recorrido y se repite en bucle; algunos navegadores exigirán un toque o clic.\n';
-  zip.file('LEEME-PUBLICAR.txt',info);
-  btn.textContent='Creando ZIP…';
-  const out=await zip.generateAsync({type:'blob',compression:'STORE',streamFiles:true},info=>{btn.textContent=`Creando ZIP ${Math.round(info.percent)}%…`;});
-  const url=URL.createObjectURL(out),a=el('a',{href:url,download:`${slug(data.title)}-sitio-web-optimizado.zip`});
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),45000);
-  resultNode.textContent=`✓ ZIP descargado. ${optimizedCount} fotografía(s) optimizada(s). Originales: ${asMiB(originalSize)} → fotografías publicadas y otros medios: ${asMiB(publishedSize)}. Máximo por archivo: 22 MiB. Descomprime antes de subir a GitHub.`;
-  notify('ZIP listo: descomprímelo antes de subir sus archivos a GitHub.');
- }catch(err){console.error(err);resultNode.textContent='No se pudo exportar: '+err.message;notify('No se pudo exportar: '+err.message);}finally{btn.textContent=original;btn.disabled=false;}
+  if(data.music?.assetId){
+   const track=asset(data.music.assetId);
+   if(!track?.blob)throw new Error('La música no está disponible localmente. Recupera el archivo de audio original.');
+   const ext=(track.name.split('.').pop()||'mp3').toLowerCase();
+   if(!['mp3','m4a','ogg','wav','aac'].includes(ext))throw new Error('La música debe ser MP3, M4A, OGG, WAV o AAC.');
+   const musicPath=`assets/musica.${ext}`;
+   include(musicPath,track.blob);manifest.music={path:musicPath,name:track.name};
+  }
+  for(const name of ['index.html','viewer.css','viewer.js']){
+   const response=await fetch('./publicador/'+name,{cache:'no-store'});
+   if(!response.ok)throw new Error('No se pudo leer el visor público: '+name);
+   let template=await response.text();
+   if(name==='index.html'){
+    template=template.replaceAll('/publicador/viewer.css','./viewer.css').replaceAll('/publicador/viewer.js','./viewer.js');
+    template=template.replace('</head>',' <meta name="navega-static" content="true">\n</head>');
+   }
+   zip.file(name,template);
+  }
+  zip.file('tour.json',JSON.stringify(manifest,null,2));
+  zip.file('_headers','/tour.json\n  Cache-Control: no-cache\n/assets/*\n  Cache-Control: public, max-age=300\n');
+  const instructions=`NAVEGA360 V4.8 - PUBLICACIÓN ESTÁTICA GRATIS\n\n1) Abre https://dash.cloudflare.com/\n2) Ve a Workers & Pages y crea un proyecto Pages con Direct Upload (carga directa).\n3) Sube ESTE ZIP como archivo ZIP. También puedes descomprimirlo y subir la carpeta con el contenido.\n4) Pulsa Deploy site. Comparte el dominio *.pages.dev.\n5) Para actualizar, vuelve a generar el ZIP en Navega360 y haz otro despliegue DIRECT UPLOAD al MISMO proyecto.\n\nCloudflare Pages Free: hasta 1000 archivos en carga por panel; maximo 25 MiB por archivo.\nEl contenido de este ZIP es PUBLICO, incluso las fotografias y la musica. No contiene el editor ni contrasenas.\nPara seguir EDITANDO conserva el editor en Vercel y este ZIP como respaldo importable.\nLa musica puede requerir el primer toque por politicas del navegador.\n\nTamaño original de panorámicas: ${asMiB(rawSize)}\nContenido multimedia optimizado: ${asMiB(totalPublished)}\n\nArchivos:\n${fileReport.map(f=>`${asMiB(f.size)}  ${f.path}`).join('\n')}\n`;
+  zip.file('LEEME-CLOUDFLARE.txt',instructions);
+  if(fileReport.length+6>1000)throw new Error('El recorrido supera los 1000 archivos del método Direct Upload. Reduce escenas o iconos duplicados.');
+  button.textContent='Creando paquete ZIP…';
+  const downloaded=await zip.generateAsync({type:'blob',compression:'STORE',streamFiles:true},i=>{button.textContent=`Empaquetando ${Math.round(i.percent)}%…`;});
+  const href=URL.createObjectURL(downloaded),a=el('a',{href,download:`${slug(data.title)}-cloudflare-pages.zip`});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000);
+  result.textContent=`✓ ZIP preparado para Cloudflare Pages. ${data.scenes.length} escenas optimizadas con miniaturas. Originales: ${asMiB(rawSize)}; archivos multimedia publicados: ${asMiB(totalPublished)}. Súbelo en Workers & Pages → Direct Upload y comparte el enlace *.pages.dev.`;
+  notify('El recorrido gratuito está listo para subir a Cloudflare Pages.');
+ }catch(error){console.error(error);result.textContent='No se pudo preparar el ZIP: '+error.message;notify('Error al exportar: '+error.message);}finally{button.textContent=original;button.disabled=false;}
 }
 async function importSite(file){
  if(!file)return;if(data.scenes.length&&!confirm('Se reemplazará el recorrido actual por el que hay dentro del ZIP. ¿Continuar?'))return;
@@ -400,7 +419,7 @@ function setup(){
  $('prevScene').onclick=()=>{const i=data.scenes.findIndex(s=>s.id===currentId);if(i>0)selectScene(data.scenes[i-1].id);};$('nextScene').onclick=()=>{const i=data.scenes.findIndex(s=>s.id===currentId);if(i<data.scenes.length-1)selectScene(data.scenes[i+1].id);};$('btnSaveView').onclick=()=>{const s=getCurrent();if(!s||!editorViewer||s.type!=='360')return;s.initialYaw=editorViewer.getYaw();s.initialPitch=editorViewer.getPitch();scheduleSave();notify('Orientación de entrada guardada.');};
  $('btnMusic').onclick=()=>$('musicInput').click();$('musicInput').onchange=async e=>{try{await setMusic(e.target.files[0]);}catch(err){notify('Error al guardar la música: '+err.message);}e.target.value='';};$('btnRemoveMusic').onclick=async()=>{const old=data.music?.assetId;data.music=null;stopAudio();await deleteAsset(old);$('musicName').textContent='Sin archivo de audio';$('btnRemoveMusic').classList.add('hidden');scheduleSave();notify('Música quitada.');};
  $('btnPreview').onclick=openPreview;$('btnClosePreview').onclick=closePreview;$('previewNext').onclick=()=>{if(previewIndex<data.scenes.length-1){previewIndex++;renderSurface('preview');}};$('previewPrev').onclick=()=>{if(previewIndex>0){previewIndex--;renderSurface('preview');}};$('previewMusic').onclick=toggleAudio;
- $('btnExport').onclick=showExportDialog;$('btnConfirmExport').onclick=exportSite;$('btnCloseExport').onclick=closeExportDialog;$('exportOptimize').onchange=e=>$('exportOptions').classList.toggle('hidden',!e.target.checked);$('exportModal').onclick=e=>{if(e.target.id==='exportModal')closeExportDialog();};$('btnImport').onclick=()=>$('projectInput').click();$('projectInput').onchange=async e=>{await importSite(e.target.files[0]);e.target.value='';};
+ $('btnCloud').onclick=showExportDialog;$('btnExport').onclick=showExportDialog;$('btnConfirmExport').onclick=exportSite;$('btnCloseExport').onclick=closeExportDialog;$('exportOptimize').onchange=e=>$('exportOptions').classList.toggle('hidden',!e.target.checked);$('exportModal').onclick=e=>{if(e.target.id==='exportModal')closeExportDialog();};$('btnImport').onclick=()=>$('projectInput').click();$('projectInput').onchange=async e=>{await importSite(e.target.files[0]);e.target.value='';};
  const help=()=>$('helpModal').classList.remove('hidden');$('btnHelp').onclick=help;$('btnCloseHelp').onclick=$('btnHelpOk').onclick=()=>$('helpModal').classList.add('hidden');$('helpModal').onclick=e=>{if(e.target.id==='helpModal')$('helpModal').classList.add('hidden');};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('helpModal').classList.contains('hidden'))$('helpModal').classList.add('hidden');else if(!$('exportModal').classList.contains('hidden'))closeExportDialog();else if(previewVisible)closePreview();else if(activeTool){activeTool=null;updateToolUI();}}});window.addEventListener('resize',()=>{if(previewVisible){if(previewViewer)previewViewer.resize();}else if(editorViewer)editorViewer.resize();else if(getCurrent()?.type==='flat')renderSurface('editor');});
 }

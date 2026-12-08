@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1526">
-  <title>Navega360 Studio V4.7 · Visor rápido y transiciones suaves</title>
+  <title>Navega360 Studio V4.8 · Publicación gratuita</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.css">
   <link rel="stylesheet" href="./style.css">
@@ -17,7 +17,7 @@
       <div class="top-actions">
         <button class="btn subtle" id="btnImport" title="Importar un ZIP exportado anteriormente">↥ <span>Importar proyecto</span></button>
         <button class="btn subtle" id="btnPreview">◉ <span>Vista previa</span></button>
-        <button class="btn primary" id="btnCloud">☁ <span>Publicar enlace</span></button><button class="btn subtle" id="btnCloudOpen">↥ <span>Cargar publicado</span></button><button class="btn subtle" id="btnExport" title="Respaldo ZIP opcional">↧ <span>ZIP</span></button>
+        <button class="btn primary" id="btnCloud">☁ <span>Publicar gratis</span></button><button class="btn subtle" id="btnExport" title="Exportar recorrido público y copia editable">↧ <span>Crear ZIP</span></button>
       </div>
     </header>
     <div class="workspace">
@@ -72,36 +72,20 @@
   <div id="preview" class="preview hidden" aria-hidden="true"><div class="preview-top"><div class="preview-brand">✦ Navega<span>360</span> <small>VISTA DEL VISITANTE</small></div><button class="btn subtle" id="btnClosePreview">✕ Volver al editor</button></div><div id="previewStage" class="preview-stage"></div><div class="preview-bottom"><button id="previewPrev" class="btn translucent">← Anterior</button><div><strong id="previewTitle"></strong><small id="previewPosition"></small></div><div class="preview-actions"><button id="previewMusic" class="btn translucent">♫ Música</button><button id="previewNext" class="btn translucent">Siguiente →</button></div></div></div>
   <div id="exportModal" class="modal-backdrop hidden" aria-hidden="true"><div class="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="exportHeading">
     <button class="modal-close" id="btnCloseExport" title="Cerrar">✕</button>
-    <span class="eyebrow">NAVEGA360 · PUBLICAR EN GITHUB</span>
-    <h2 id="exportHeading">Exportar recorrido optimizado</h2>
-    <p>GitHub admite archivos de hasta <strong>25 MiB</strong> desde su sitio web. El editor puede reducir el peso de las fotografías <strong>solo en el ZIP exportado</strong>; tus originales y hotspots permanecen sin cambios.</p>
-    <label class="checkbox-label export-toggle"><input type="checkbox" id="exportOptimize" checked> Optimizar automáticamente las fotografías</label>
+    <span class="eyebrow">NAVEGA360 · 100 % GRATIS</span>
+    <h2 id="exportHeading">Preparar recorrido para Cloudflare Pages</h2>
+    <p>Se preparará un <strong>ZIP con el recorrido público de solo lectura</strong>, fotos WebP optimizadas, miniaturas, música y hotspots. Lo subes a <strong>Cloudflare Pages</strong>, sin Vercel Blob ni contraseña de publicación.</p>
+    <label class="checkbox-label export-toggle"><input type="checkbox" id="exportOptimize" checked disabled> Optimización WebP activada (necesaria para Cloudflare Pages)</label>
     <div id="exportOptions">
-      <div class="field"><label for="exportMaxWidth">Resolución máxima de las imágenes</label><select id="exportMaxWidth"><option value="4096" selected>4096 píxeles · recomendada para web</option><option value="6144">6144 píxeles · más detalle</option><option value="8192">8192 píxeles · alta resolución (más peso)</option></select></div>
-      <div class="field"><label for="exportQuality">Calidad JPEG</label><select id="exportQuality"><option value="0.76">Ligera · archivos pequeños</option><option value="0.84" selected>Equilibrada · recomendada</option><option value="0.92">Alta · archivos más grandes</option></select></div>
+      <div class="field"><label for="exportMaxWidth">Calidad de las panorámicas</label><select id="exportMaxWidth"><option value="4096" selected>Rápida · 4096 px · menor transferencia</option><option value="6144">Equilibrada · 6144 px</option><option value="8192">Alta calidad · 8192 px</option></select></div>
+      <div class="field"><label for="exportFade">Desvanecimiento al cambiar de escena</label><select id="exportFade"><option value="350">Rápido · 0.35 segundos</option><option value="650" selected>Suave · 0.65 segundos</option><option value="1000">Cinematográfico · 1 segundo</option></select></div>
     </div>
-    <p class="export-help">Las panorámicas mantienen la proporción 2:1, la orientación y la posición de todos los hotspots. Las imágenes pequeñas pueden conservar su formato original. Las fotografías PNG muy grandes podrían convertirse a JPG, sin transparencia.</p>
+    <p class="export-help">Cada archivo debe quedar por debajo de 25 MiB y el despliegue manual admite hasta 1000 archivos. Tu proyecto original y las posiciones de los hotspots se conservan en este navegador.</p>
     <div id="exportResult" class="export-result hidden" role="status" aria-live="polite"></div>
-    <button class="btn primary block" id="btnConfirmExport">↓ Preparar ZIP para GitHub</button>
-    <p class="export-warning"><strong>Recuerda:</strong> descomprime el ZIP y sube los archivos y la carpeta <code>assets/</code> a GitHub. No subas el ZIP completo.</p>
+    <button class="btn primary block" id="btnConfirmExport">↓ Crear ZIP gratuito para publicar</button>
+    <p class="export-warning"><strong>Para publicar:</strong> en Cloudflare → Workers &amp; Pages → Direct Upload, sube el ZIP. Para actualizar, sube otro ZIP <strong>al mismo proyecto</strong> y conservarás el enlace público. Este editor no se incluye en el visor.</p>
   </div></div>
-  <div id="helpModal" class="modal-backdrop hidden"><div class="modal"><button class="modal-close" id="btnCloseHelp">✕</button><span class="eyebrow">PUBLICAR EN INTERNET</span><h2>Enlace de recorrido en modo visitante</h2><p>El botón <b>☁ Publicar enlace</b> permite enviar fotografías y música a Vercel Blob y compartir un enlace que solo permite visualizar el recorrido.</p><ol><li>Guarda el código del editor en GitHub y conéctalo con Vercel.</li><li>En Vercel → <b>Storage</b> crea y conecta un almacenamiento <b>Blob público</b> al mismo proyecto.</li><li>En <b>Settings → Environment Variables</b> configura <code>NAVEGA_ADMIN_PASSWORD</code> y vuelve a desplegar el proyecto.</li><li>Desde <b>☁ Publicar enlace</b>, escribe la contraseña y pulsa <b>🔎 Comprobar conexión con Blob</b> para confirmar la configuración.</li><li>Cuando la comprobación sea correcta, pulsa <b>☁ Guardar y actualizar recorrido en línea</b> y copia el enlace del visitante.</li></ol><p class="modal-note">La edición se guarda en este navegador. Conserva tus archivos originales. La exportación ZIP sigue disponible como respaldo alternativo.</p><button class="btn primary" id="btnHelpOk">Entendido</button></div></div>
-
-    <div id="cloudModal" class="modal-backdrop hidden" aria-hidden="true"><div class="modal cloud-modal">
-    <button class="modal-close" id="cloudClose" title="Cerrar">✕</button>
-    <span class="eyebrow">PUBLICACIÓN EN LA NUBE · V4.7</span><h2>Compartir recorrido sin exportar archivos</h2>
-    <p>Las fotos, los íconos y la música se suben a <strong>Vercel Blob</strong>. GitHub solo guarda el código del editor. Los visitantes recibirán un enlace para <strong>ver, no editar</strong>.</p>
-    <div class="field"><label for="cloudPassword">Contraseña privada del editor (configurada en Vercel)</label><input id="cloudPassword" type="password" autocomplete="off" placeholder="Contraseña de publicación"></div>
-    <div class="field"><label for="cloudCode">Identificador del recorrido (se crea automáticamente)</label><input id="cloudCode" type="text" readonly></div>
-    <div class="field"><label for="cloudQuality">Calidad de las fotografías publicadas</label><select id="cloudQuality"><option value="fast" selected>Rápida · 4096 px · menos datos</option><option value="balanced">Equilibrada · 6144 px · recomendada</option><option value="detail">Alta calidad · 8192 px · más datos</option></select><small class="field-help">Al publicar, se generan WebP, una vista previa ligera y una miniatura por escena. Tus fotografías originales se conservan en el editor. El cambio de calidad puede volver a subir las imágenes.</small></div>
-    <div class="field"><label for="cloudFade">Desvanecimiento entre escenas</label><select id="cloudFade"><option value="350">Rápido · 0.35 segundos</option><option value="650" selected>Suave · 0.65 segundos</option><option value="1000">Cinematográfico · 1 segundo</option></select></div>
-    <div id="cloudStatus" class="cloud-status" role="status" aria-live="polite">No has publicado este recorrido.</div>
-    <div class="cloud-actions"><button id="cloudCheckStorage" class="btn compact" type="button">🔎 Comprobar conexión con Blob</button></div>
-    <button id="cloudPublish" class="btn primary block">☁ Guardar y actualizar recorrido en línea</button>
-    <div id="cloudResult" class="hidden"><div class="field"><label for="cloudLink">Enlace de visualización confirmado (solo lectura)</label><input id="cloudLink" readonly></div><div class="cloud-actions"><button class="btn compact" id="cloudCopy">Copiar enlace</button><a class="btn compact" id="cloudVisit" target="_blank" rel="noopener noreferrer">Abrir como visitante</a></div></div>
-    <p class="modal-note">Las modificaciones locales no se ven en el enlace hasta pulsar <b>Guardar y actualizar</b>. La música se reproduce automáticamente cuando el navegador lo permite, y permanece en bucle; algunos dispositivos exigirán el primer toque. El enlace es público para cualquier persona que lo tenga.</p>
-  </div></div>
-  <div id="cloudLoadModal" class="modal-backdrop hidden"><div class="modal cloud-modal"><button class="modal-close" id="cloudLoadClose">✕</button><span class="eyebrow">RECUPERAR DESDE LA NUBE</span><h2>Abrir un recorrido publicado para editarlo</h2><p>Pega el enlace de visualización o el identificador del recorrido. Se restaurarán las escenas y hotspots en este navegador.</p><div class="field"><label for="cloudLoadInput">Enlace público o identificador</label><input id="cloudLoadInput" placeholder="https://mi-sitio.vercel.app/ver/..." autocomplete="off"></div><div id="cloudLoadStatus" role="status"></div><button class="btn primary block" id="cloudLoadAction">Cargar recorrido publicado</button></div></div>
+  <div id="helpModal" class="modal-backdrop hidden"><div class="modal"><button class="modal-close" id="btnCloseHelp">✕</button><span class="eyebrow">PUBLICACIÓN GRATUITA</span><h2>Compartir recorrido sin pagar por transferencias</h2><p><strong>Cloudflare Pages</strong> publicará las fotografías y el visor. No necesitas Vercel Blob, contraseña de Vercel ni introducir una tarjeta para el servicio de Pages gratuito.</p><ol><li>Conserva tu proyecto en este navegador (y respalda con el ZIP).</li><li>Haz clic en <b>Publicar gratis</b>, selecciona <b>Rápida · 4096 px</b> y descarga el ZIP.</li><li>En <b>dash.cloudflare.com</b>, abre <b>Workers & Pages</b>, crea un proyecto de <b>Pages → Direct Upload</b> y carga el ZIP.</li><li>El enlace <b>tu-proyecto.pages.dev</b> mostrará solo el recorrido, sin controles de edición.</li><li>Para actualizarlo, genera otro ZIP y súbelo al <b>mismo proyecto Pages</b>.</li></ol><p class="modal-note">Importante: la publicación es manual. Cloudflare Pages gratuito tiene límites por tamaño de archivo y cantidad de archivos. Conserva también tus fotos originales, porque el ZIP incluye versiones optimizadas.</p><button class="btn primary" id="btnHelpOk">Entendido</button></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden>
   <input type="file" id="replaceImageInput" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden>
@@ -112,6 +96,5 @@
   <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.js"></script>
   <script src="./app.js" defer></script>
   <script src="./media-optimizer.js" defer></script>
-  <script src="./cloud.js" defer></script>
 </body>
 </html>
